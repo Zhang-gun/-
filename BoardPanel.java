@@ -7,30 +7,24 @@ import java.util.List;
 /**
  * 画板绘制类 (View层)
  * 作用：它就像一张画布，不管游戏规则，只负责把二维数组里的数字用图形画出来。
- * 这个类里面重写了 paintComponent，是 Java Swing 面试经常被考的核心知识。
+ * 【新增特效】：引入了可一键切换的“皮肤系统”，支持“经典原木版”和“赛博科技版”。
  */
 public class BoardPanel extends JPanel {
     
     // 我们把每一个小格子的宽和高定为 40 像素
     public static final int CELL_SIZE = 40;       
-    
-    // 棋盘边缘一定要留白，不然最外围的棋子有一半会画出屏幕外面去
     public static final int MARGIN = 40;          
     
-    // 挑了一个类似木头的颜色，看起来比单纯的灰底好看
-    private static final Color BOARD_COLOR = new Color(222, 184, 135); 
+    // 主题常量，0代表经典木盘，1代表科幻风
+    public static final int THEME_CLASSIC = 0;
+    public static final int THEME_CYBER = 1;
+    public static final int THEME_CUTE = 2; // 新增可爱风
+    
+    private int currentTheme = THEME_CLASSIC;
 
     private GameModel model; 
-    
-    // 回调接口
     private BoardClickListener listener; 
 
-    /**
-     * 这是我们自己定义的一个接口。
-     * 为什么不直接在鼠标点击事件里去改数组？
-     * 因为画板（View）不能干涉数据（Model），我们通过接口把坐标传出去，
-     * 让外面的主窗口（Controller）去决定能不能下棋。
-     */
     public interface BoardClickListener {
         void onBoardClicked(int x, int y);
     }
@@ -39,15 +33,12 @@ public class BoardPanel extends JPanel {
         this.model = gameModel;
         this.listener = clickListener;
         
-        // 算出画板的物理尺寸：15个格子 * 40像素 + 两边的留白（40 * 2）
         int totalWidth = GameModel.BOARD_SIZE * CELL_SIZE + MARGIN * 2;
         int totalHeight = GameModel.BOARD_SIZE * CELL_SIZE + MARGIN * 2;
         
-        // 把这个尺寸告诉上层的布局管理器
         this.setPreferredSize(new Dimension(totalWidth, totalHeight));
-        this.setBackground(BOARD_COLOR); 
+        this.setBackground(new Color(222, 184, 135)); // 默认经典背景
 
-        // 监听鼠标左键点击
         this.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -57,76 +48,84 @@ public class BoardPanel extends JPanel {
     }
 
     /**
-     * 难点：坐标映射。
-     * 鼠标拿到的 e.getX() 是电脑屏幕上的像素（比如118像素），
-     * 我们必须把它转换成二维数组的索引（0~14）。
+     * 切换皮肤主题的方法，会被主窗口的菜单调用
      */
+    public void setTheme(int theme) {
+        this.currentTheme = theme;
+        if (theme == THEME_CLASSIC) {
+            this.setBackground(new Color(222, 184, 135)); // 经典木色
+        } else if (theme == THEME_CYBER) {
+            this.setBackground(new Color(15, 20, 35)); // 科技风：深空蓝
+        } else if (theme == THEME_CUTE) {
+            this.setBackground(new Color(255, 228, 225)); // 可爱风：马卡龙粉 (Misty Rose)
+        }
+        this.repaint(); // 强制重新画图，实现瞬间一键换肤！
+    }
+
     private void handleMouseClick(int mouseX, int mouseY) {
-        // 第一步：先减去 MARGIN（40），把边缘的偏差去掉。
-        // 第二步：为什么要加上 CELL_SIZE / 2（20）？
-        // 这是为了实现“四舍五入”。比如鼠标点在 18 的位置，加上 20 就是 38，除以 40 就是 0。
-        // 如果点在 25 的位置，加上 20 就是 45，除以 40 就是 1。
-        // 这样玩家哪怕没点准，只要离哪个交叉点近，棋子就会自动吸附到那个点上。
         int arrayX = (mouseX - MARGIN + CELL_SIZE / 2) / CELL_SIZE;
         int arrayY = (mouseY - MARGIN + CELL_SIZE / 2) / CELL_SIZE;
         
         if (this.listener != null) {
-            // 把算好的数组坐标报告给外面
             this.listener.onBoardClicked(arrayX, arrayY);
         }
     }
 
-    /**
-     * 这是整个类最核心的方法。
-     * 每次窗口被挡住又移开，或者我们主动调用 repaint() 时，系统就会执行这里。
-     */
     @Override
     protected void paintComponent(Graphics g) {
-        // 注意：这句 super 一定不能丢！它的作用是把上一帧的画面擦干净，
-        // 不然你画的东西会跟之前残影重叠在一起，变成大染缸。
         super.paintComponent(g); 
-        
-        // 把普通的画笔 g 强转成高阶的 g2d，g2d 提供了很多高级画法（比如加粗、渐变色）
         Graphics2D g2d = (Graphics2D) g; 
-        
-        // 开启抗锯齿，不然画出的圆圈边缘全是像素颗粒（狗牙状）
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        drawGridLines(g2d);     // 画线
-        drawAxisLabels(g2d);    // 画坐标数字
-        drawStarPoints(g2d);    // 画五个小黑点
-        drawAllStones(g2d);     // 画棋子
-        drawLastMoveMarker(g2d);// 重点标出最后一步
+        drawGridLines(g2d);     
+        drawAxisLabels(g2d);    
+        drawStarPoints(g2d);    
+        drawAllStones(g2d);     
+        drawLastMoveMarker(g2d);
     }
 
     private void drawGridLines(Graphics2D g2d) {
-        g2d.setColor(Color.BLACK); 
         int size = GameModel.BOARD_SIZE;
         
-        // 利用循环，一次画一条横线和一条竖线
+        // 根据不同皮肤画不同风格的线
+        if (currentTheme == THEME_CLASSIC) {
+            g2d.setColor(Color.BLACK); 
+            g2d.setStroke(new BasicStroke(1));
+        } else if (currentTheme == THEME_CYBER) {
+            // 科技版：发光的青色半透明网格线
+            g2d.setColor(new Color(0, 200, 255, 120)); 
+            g2d.setStroke(new BasicStroke(2));
+        } else if (currentTheme == THEME_CUTE) {
+            // 可爱版：粗白线奶油质感
+            g2d.setColor(Color.WHITE);
+            g2d.setStroke(new BasicStroke(3, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        }
+        
         for (int i = 0; i < size; i++) {
-            // 起点 y 和终点 y 是一样的，x 从 margin 一直画到棋盘右边
-            int yPos = MARGIN + i * CELL_SIZE;
-            g2d.drawLine(MARGIN, yPos, MARGIN + (size - 1) * CELL_SIZE, yPos);
-            
-            int xPos = MARGIN + i * CELL_SIZE;
-            g2d.drawLine(xPos, MARGIN, xPos, MARGIN + (size - 1) * CELL_SIZE);
+            int pos = MARGIN + i * CELL_SIZE;
+            g2d.drawLine(MARGIN, pos, MARGIN + (size - 1) * CELL_SIZE, pos);
+            g2d.drawLine(pos, MARGIN, pos, MARGIN + (size - 1) * CELL_SIZE);
         }
     }
 
     private void drawAxisLabels(Graphics2D g2d) {
         g2d.setFont(new Font("Arial", Font.BOLD, 12));
-        g2d.setColor(Color.DARK_GRAY);
+        
+        if (currentTheme == THEME_CLASSIC) {
+            g2d.setColor(Color.DARK_GRAY);
+        } else if (currentTheme == THEME_CYBER) {
+            g2d.setColor(new Color(0, 255, 255)); // 科技版青色字体
+        } else if (currentTheme == THEME_CUTE) {
+            g2d.setColor(new Color(255, 105, 180)); // 可爱风：猛男粉字体
+        }
         
         int size = GameModel.BOARD_SIZE;
         for (int i = 0; i < size; i++) {
-            // 画英文字母 A, B, C...
             String charLabel = String.valueOf((char)('A' + i));
-            int charX = MARGIN + i * CELL_SIZE - 4; // -4是为了居中
-            int topCharY = MARGIN - 15; // 放在最上边留白区
+            int charX = MARGIN + i * CELL_SIZE - 4; 
+            int topCharY = MARGIN - 15; 
             g2d.drawString(charLabel, charX, topCharY);
             
-            // 画数字 1, 2, 3...
             String numLabel = String.valueOf(i + 1);
             int leftNumX = MARGIN - 25;
             int numY = MARGIN + i * CELL_SIZE + 4;
@@ -135,26 +134,48 @@ public class BoardPanel extends JPanel {
     }
 
     private void drawStarPoints(Graphics2D g2d) {
-        g2d.setColor(Color.BLACK);
-        // 五子棋的标准星位在第4根线和第12根线（索引就是3和11），中间是天元（7）
         int[] stars = {3, 7, 11}; 
         
-        for (int i = 0; i < stars.length; i++) {
-            for (int j = 0; j < stars.length; j++) {
-                int px = MARGIN + stars[i] * CELL_SIZE;
-                int py = MARGIN + stars[j] * CELL_SIZE;
-                // 用 fillOval 画实心圆，圆心偏移-4是为了以交叉点为中心画直径为8的圆
-                g2d.fillOval(px - 4, py - 4, 8, 8);
+        if (currentTheme == THEME_CLASSIC) {
+            g2d.setColor(Color.BLACK);
+            for (int i = 0; i < stars.length; i++) {
+                for (int j = 0; j < stars.length; j++) {
+                    int px = MARGIN + stars[i] * CELL_SIZE;
+                    int py = MARGIN + stars[j] * CELL_SIZE;
+                    g2d.fillOval(px - 4, py - 4, 8, 8); // 普通小圆点
+                }
+            }
+        } else if (currentTheme == THEME_CYBER) {
+            // 科技版：把圆点换成具有极客感的“十字雷达准星”
+            g2d.setColor(new Color(0, 255, 255));
+            g2d.setStroke(new BasicStroke(2));
+            for (int i = 0; i < stars.length; i++) {
+                for (int j = 0; j < stars.length; j++) {
+                    int px = MARGIN + stars[i] * CELL_SIZE;
+                    int py = MARGIN + stars[j] * CELL_SIZE;
+                    g2d.drawLine(px - 6, py, px + 6, py);
+                    g2d.drawLine(px, py - 6, px, py + 6);
+                }
+            }
+        } else if (currentTheme == THEME_CUTE) {
+            // 可爱版：画一朵小白花点缀代替星位
+            for (int i = 0; i < stars.length; i++) {
+                for (int j = 0; j < stars.length; j++) {
+                    int px = MARGIN + stars[i] * CELL_SIZE;
+                    int py = MARGIN + stars[j] * CELL_SIZE;
+                    g2d.setColor(new Color(255, 182, 193)); // 浅粉色底
+                    g2d.fillOval(px - 5, py - 5, 10, 10);
+                    g2d.setColor(Color.WHITE); // 白色小花心
+                    g2d.fillOval(px - 2, py - 2, 4, 4);
+                }
             }
         }
     }
 
     private void drawAllStones(Graphics2D g2d) {
-        // 去问模型要数据
         int[][] currentBoard = this.model.getBoard();
         int size = GameModel.BOARD_SIZE;
         
-        // 两层 for 循环，如果是 1 就画黑子，如果是 2 就画白子
         for (int row = 0; row < size; row++) {
             for (int col = 0; col < size; col++) {
                 int colorValue = currentBoard[row][col];
@@ -168,45 +189,113 @@ public class BoardPanel extends JPanel {
     }
 
     private void drawSingleStone(Graphics2D g2d, int gridX, int gridY, boolean isBlack) {
-        // 先把数组坐标再转回成像素坐标
         int startX = MARGIN + gridX * CELL_SIZE - CELL_SIZE / 2 + 2;
         int startY = MARGIN + gridY * CELL_SIZE - CELL_SIZE / 2 + 2;
-        // 把棋子画得比格子稍小一点，以免连在一起太挤了
         int stoneSize = CELL_SIZE - 4; 
 
-        // 亮点：不用纯黑色画棋子，用了 RadialGradientPaint (径向渐变色)！
-        // 它会产生一种中间发白（反光），边缘发黑的光学效果，看起来像真的立体玻璃棋子。
-        if (isBlack) {
-            RadialGradientPaint paint = new RadialGradientPaint(
-                new Point(startX + stoneSize / 3, startY + stoneSize / 3), 
-                stoneSize, 
-                new float[]{0.0f, 1.0f}, 
-                new Color[]{Color.LIGHT_GRAY, Color.BLACK}
-            );
-            g2d.setPaint(paint); // 挂载渐变色画笔
-        } else {
-            RadialGradientPaint paint = new RadialGradientPaint(
-                new Point(startX + stoneSize / 3, startY + stoneSize / 3), 
-                stoneSize, 
-                new float[]{0.0f, 1.0f}, 
-                new Color[]{Color.WHITE, Color.GRAY}
-            );
-            g2d.setPaint(paint);
+        if (currentTheme == THEME_CLASSIC) {
+            // 经典版的 3D 渐变玻璃球
+            if (isBlack) {
+                RadialGradientPaint paint = new RadialGradientPaint(
+                    new Point(startX + stoneSize / 3, startY + stoneSize / 3), stoneSize, 
+                    new float[]{0.0f, 1.0f}, new Color[]{Color.LIGHT_GRAY, Color.BLACK});
+                g2d.setPaint(paint);
+            } else {
+                RadialGradientPaint paint = new RadialGradientPaint(
+                    new Point(startX + stoneSize / 3, startY + stoneSize / 3), stoneSize, 
+                    new float[]{0.0f, 1.0f}, new Color[]{Color.WHITE, Color.GRAY});
+                g2d.setPaint(paint);
+            }
+            g2d.fillOval(startX, startY, stoneSize, stoneSize); 
+        } else if (currentTheme == THEME_CYBER) {
+            // 科技版：扁平霓虹风格，类似数字矩阵节点芯片
+            if (isBlack) {
+                g2d.setColor(new Color(10, 20, 60)); // 深渊蓝内核
+                g2d.fillOval(startX, startY, stoneSize, stoneSize);
+                g2d.setColor(new Color(0, 255, 255)); // 霓虹青色边框
+                g2d.setStroke(new BasicStroke(2));
+                g2d.drawOval(startX, startY, stoneSize, stoneSize);
+                g2d.fillRect(startX + stoneSize/2 - 2, startY + stoneSize/2 - 2, 4, 4); // 核心芯片发光点
+            } else {
+                g2d.setColor(new Color(230, 240, 255)); // 亮白内核
+                g2d.fillOval(startX, startY, stoneSize, stoneSize);
+                g2d.setColor(new Color(255, 0, 255)); // 霓虹品红边框
+                g2d.setStroke(new BasicStroke(2));
+                g2d.drawOval(startX, startY, stoneSize, stoneSize);
+                g2d.setColor(Color.BLACK);
+                g2d.fillRect(startX + stoneSize/2 - 2, startY + stoneSize/2 - 2, 4, 4);
+            }
+        } else if (currentTheme == THEME_CUTE) {
+            // 可爱版：用代码强行画出小动物头像 (黑巧克力熊 vs 奶油雪兔)
+            if (isBlack) {
+                // 黑子变成了巧克力熊
+                g2d.setColor(new Color(101, 67, 33)); // 巧克力色
+                g2d.fillOval(startX, startY - 4, 12, 12); // 左耳
+                g2d.fillOval(startX + stoneSize - 12, startY - 4, 12, 12); // 右耳
+                g2d.fillOval(startX, startY, stoneSize, stoneSize); // 圆圆的熊脸
+                
+                // 腮红
+                g2d.setColor(new Color(255, 182, 193, 180));
+                g2d.fillOval(startX + 4, startY + stoneSize/2 + 2, 8, 5);
+                g2d.fillOval(startX + stoneSize - 12, startY + stoneSize/2 + 2, 8, 5);
+                
+                // 豆豆眼
+                g2d.setColor(Color.BLACK);
+                g2d.fillOval(startX + 10, startY + 12, 4, 4);
+                g2d.fillOval(startX + stoneSize - 14, startY + 12, 4, 4);
+            } else {
+                // 白子变成了奶油雪兔
+                g2d.setColor(new Color(255, 250, 250)); // 奶油白
+                g2d.fillOval(startX + 6, startY - 12, 8, 20); // 左长耳
+                g2d.fillOval(startX + stoneSize - 14, startY - 12, 8, 20); // 右长耳
+                g2d.fillOval(startX, startY, stoneSize, stoneSize); // 兔脸
+                
+                // 腮红
+                g2d.setColor(new Color(255, 105, 180, 150));
+                g2d.fillOval(startX + 4, startY + stoneSize/2 + 2, 8, 5);
+                g2d.fillOval(startX + stoneSize - 12, startY + stoneSize/2 + 2, 8, 5);
+                
+                // 豆豆眼
+                g2d.setColor(Color.BLACK);
+                g2d.fillOval(startX + 10, startY + 14, 4, 4);
+                g2d.fillOval(startX + stoneSize - 14, startY + 14, 4, 4);
+            }
         }
-        
-        g2d.fillOval(startX, startY, stoneSize, stoneSize); 
     }
 
     private void drawLastMoveMarker(Graphics2D g2d) {
         List<Point> history = this.model.getHistory();
         if (history.size() > 0) {
-            // 获取最后一步下的那颗棋子
             Point lastPoint = history.get(history.size() - 1);
-            g2d.setColor(Color.RED);
-            int boxX = MARGIN + lastPoint.x * CELL_SIZE - 3;
-            int boxY = MARGIN + lastPoint.y * CELL_SIZE - 3;
-            // 在上面画一个红色的小框，提示玩家这是最后走的
-            g2d.drawRect(boxX, boxY, 6, 6);
+            int boxX = MARGIN + lastPoint.x * CELL_SIZE - 5;
+            int boxY = MARGIN + lastPoint.y * CELL_SIZE - 5;
+            
+            if (currentTheme == THEME_CLASSIC) {
+                g2d.setColor(Color.RED);
+                g2d.drawRect(boxX + 2, boxY + 2, 6, 6); // 简单的红框
+            } else if (currentTheme == THEME_CYBER) {
+                // 科技版：画一个类似于狙击步枪雷达锁定的四个角括弧 [ ]
+                g2d.setColor(Color.YELLOW);
+                g2d.setStroke(new BasicStroke(2));
+                int s = 10; // 括弧的边长
+                // 左上角
+                g2d.drawLine(boxX, boxY, boxX + 4, boxY);
+                g2d.drawLine(boxX, boxY, boxX, boxY + 4);
+                // 右上角
+                g2d.drawLine(boxX + s, boxY, boxX + s - 4, boxY);
+                g2d.drawLine(boxX + s, boxY, boxX + s, boxY + 4);
+                // 左下角
+                g2d.drawLine(boxX, boxY + s, boxX + 4, boxY + s);
+                g2d.drawLine(boxX, boxY + s, boxX, boxY + s - 4);
+                // 右下角
+                g2d.drawLine(boxX + s, boxY + s, boxX + s - 4, boxY + s);
+                g2d.drawLine(boxX + s, boxY + s, boxX + s, boxY + s - 4);
+            } else if (currentTheme == THEME_CUTE) {
+                // 可爱版：画一个粉红色的虚线圆圈光环圈住刚下的小动物
+                g2d.setColor(new Color(255, 20, 147)); // 深粉色
+                g2d.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 0, new float[]{4}, 0));
+                g2d.drawOval(boxX - 4, boxY - 4, 18, 18);
+            }
         }
     }
 }

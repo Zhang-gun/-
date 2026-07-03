@@ -100,6 +100,21 @@ public class GomokuGame extends JFrame implements BoardPanel.BoardClickListener 
         gameMenu.addSeparator(); // 加一条分割线好看点
         gameMenu.add(exitMenu);
         
+        // ======== 新增的炫酷换肤菜单 ========
+        JMenu skinMenu = new JMenu("皮肤主题 (S)");
+        JMenuItem classicSkin = new JMenuItem("经典原木版 (默认)");
+        JMenuItem cyberSkin = new JMenuItem("赛博科技版 (炫酷)");
+        JMenuItem cuteSkin = new JMenuItem("马卡龙可爱版 (猛男必选)");
+        
+        // 点击切换时，直接调用画板的 setTheme 方法，实现一键秒换肤！
+        classicSkin.addActionListener(e -> this.boardPanel.setTheme(BoardPanel.THEME_CLASSIC));
+        cyberSkin.addActionListener(e -> this.boardPanel.setTheme(BoardPanel.THEME_CYBER));
+        cuteSkin.addActionListener(e -> this.boardPanel.setTheme(BoardPanel.THEME_CUTE));
+        
+        skinMenu.add(classicSkin);
+        skinMenu.add(cyberSkin);
+        skinMenu.add(cuteSkin);
+        
         JMenu helpMenu = new JMenu("帮助 (H)");
         JMenuItem ruleMenu = new JMenuItem("游戏规则");
         
@@ -112,6 +127,7 @@ public class GomokuGame extends JFrame implements BoardPanel.BoardClickListener 
         helpMenu.add(ruleMenu);
         
         menuBar.add(gameMenu);
+        menuBar.add(skinMenu); // 把皮肤菜单加进去
         menuBar.add(helpMenu);
         this.setJMenuBar(menuBar);
     }
@@ -345,8 +361,9 @@ public class GomokuGame extends JFrame implements BoardPanel.BoardClickListener 
         
         // invokeLater 是为了多线程安全，Java Swing 强制要求所有更新界面的操作都在事件分发线程里执行
         SwingUtilities.invokeLater(() -> {
-            GomokuGame window = new GomokuGame();
-            window.setVisible(true); 
+            // 惊艳全场的开局：不直接启动主游戏，而是先播放炫酷的入场动画
+            SplashAnimation splash = new SplashAnimation();
+            splash.setVisible(true); 
         });
     }
 }
